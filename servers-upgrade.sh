@@ -145,6 +145,26 @@ check_supported() {
   fi
 }
 
+# Problems that are known to make the distribution's own upgrader abort (or
+# leave the system broken). Fail early with instructions instead of half-way.
+check_known_blockers() {
+  if [[ "$OS_ID" == ubuntu && "$OS_VERSION_ID" == "22.04" ]]; then
+    if dpkg-query -W -f='${Status}' rabbitmq-server 2>/dev/null | grep -q 'install ok installed'; then
+      log "BLOCKER: rabbitmq-server is installed."
+      log "Ubuntu refuses to upgrade 22.04 -> 24.04 with it (LP: #2074309): RabbitMQ 3.9 -> 3.12"
+      log "cannot be upgraded in place and the server would no longer start."
+      log "What to do (take a snapshot/backup first):"
+      log "  1. See what removing it would also remove:  apt-get purge -s rabbitmq-server | grep '^Remv'"
+      log "  2. Stop the services that use it, then:     apt-get purge -y rabbitmq-server"
+      log "  3. Run this script again."
+      log "  4. After the upgrade, reinstall it:         apt-get install -y rabbitmq-server"
+      log "If an application package (e.g. onlyoffice-documentserver) would be removed too,"
+      log "back up its config/data first and reinstall it after the upgrade."
+      die "Known blocker found; nothing was changed."
+    fi
+  fi
+}
+
 preflight() {
   local free_mb boot_mb holds
   free_mb=$(df -Pm / | awk 'NR==2{print $4}')
@@ -389,11 +409,31 @@ ubuntu_step() {
     warn "A reboot was already pending before the upgrade; continuing anyway."
   fi
   log "Running do-release-upgrade (non-interactive)..."
+  local rc=0
   RELEASE_UPGRADER_NO_SCREEN=1 \
   DEBIAN_FRONTEND=noninteractive \
   APT_LISTCHANGES_FRONTEND=none \
   NEEDRESTART_SUSPEND=1 \
-    do-release-upgrade -f DistUpgradeViewNonInteractive
+    do-release-upgrade -f DistUpgradeViewNonInteractive || rc=$?
+  if (( rc != 0 )); then
+    ubuntu_explain_failure
+    die "do-release-upgrade failed (exit ${rc}). The reason should be in the lines above."
+  fi
+}
+
+# The non-interactive upgrader prints almost nothing on failure; its real
+# reason is in /var/log/dist-upgrade/main.log, so copy the useful part here.
+ubuntu_explain_failure() {
+  local f=/var/log/dist-upgrade/main.log
+  if [[ -r "$f" ]]; then
+    log "Last lines of ${f}:"
+    tail -n 40 "$f" | sed 's/^/    | /'
+    if grep -qi 'rabbitmq' "$f"; then
+      log "HINT: RabbitMQ blocks the 22.04 -> 24.04 upgrade. See 'Known blockers' in the README."
+    fi
+  else
+    warn "${f} not found; check /var/log/dist-upgrade/ manually."
+  fi
 }
 
 # --------------------------------------------------------------------------- #
@@ -617,6 +657,7 @@ worker() {
     exit 0
   fi
 
+  check_known_blockers
   preflight
 
   HOPS=$((HOPS + 1))
@@ -677,6 +718,7 @@ main() {
     exit 0
   fi
   log "Planned: ${OS_VERSION_ID} -> ${NEXT_DESC}"
+  check_known_blockers
 
   if (( DRY_RUN )); then
     log "Dry run: no changes made."

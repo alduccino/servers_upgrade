@@ -127,6 +127,24 @@ sudo bash servers-upgrade.sh --yes --foreground
 
 ---
 
+## Known blockers
+
+The script checks for these before it changes anything and stops with instructions.
+
+**RabbitMQ on Ubuntu 22.04 (also affects OnlyOffice Document Server)** – Ubuntu's upgrader refuses to go from 22.04 to 24.04 while `rabbitmq-server` is installed ([LP #2074309](https://bugs.launchpad.net/bugs/2074309)): RabbitMQ 3.9 cannot be upgraded in place to 3.12, and forcing it leaves RabbitMQ unable to start. Remove it before the upgrade and reinstall it afterwards:
+
+```bash
+apt-get purge -s rabbitmq-server | grep '^Remv'   # what else would be removed? (simulation)
+apt-get purge -y rabbitmq-server                  # stop dependent services first
+sudo bash servers-upgrade.sh --yes
+# after the upgrade:
+apt-get install -y rabbitmq-server
+```
+
+If an application package such as `onlyoffice-documentserver` would be removed as well, back up its config and data first and reinstall it after the upgrade.
+
+---
+
 ## Files and paths
 
 | Path | Purpose |
@@ -159,6 +177,8 @@ sudo bash servers-upgrade.sh --cleanup
 **"Still on version X after the reboot"** – The last upgrade step did not complete. Check the log, plus `/var/log/dist-upgrade/` on Ubuntu or `dnf history` on Fedora. The script stops and does not retry on its own.
 
 **Nothing to do, but you expected an upgrade** – On Ubuntu, the new LTS may not be offered yet (usually until the `.1` release). On Fedora, the next release must be published on the mirrors.
+
+**The upgrader fails right away** – The script copies the upgrader's own error (from `/var/log/dist-upgrade/main.log`) into its log. Read the last lines of `/var/log/auto-release-upgrade.log`; see also [Known blockers](#known-blockers).
 
 **Server doesn't come back after a reboot** – Use the console. Roll back to your snapshot if the upgrade left the system unbootable.
 
