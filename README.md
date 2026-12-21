@@ -16,16 +16,29 @@ One script detects the distribution, works out the newest release it should move
 
 ## Quick start
 
-```bash
-git clone https://github.com/alduccino/servers_upgrade.git
-cd servers_upgrade
+Older or minimal servers (for example Ubuntu 22.04) often don't have `git` installed, so the simplest way is to download the script directly. Use whichever of `wget` or `curl` your server has:
 
+```bash
+# With wget
+wget -O servers-upgrade.sh https://raw.githubusercontent.com/alduccino/servers_upgrade/refs/heads/main/servers-upgrade.sh
+
+# ...or with curl
+curl -fsSL -o servers-upgrade.sh https://raw.githubusercontent.com/alduccino/servers_upgrade/refs/heads/main/servers-upgrade.sh
+```
+
+Then run it:
+
+```bash
 # 1. See what would happen (changes nothing)
 sudo bash servers-upgrade.sh --dry-run
 
 # 2. Run the upgrade
 sudo bash servers-upgrade.sh --yes
 ```
+
+> Download the file first and then run it. Piping it straight into `bash` (`curl ... | sudo bash`) is not supported, because the script copies itself to `/usr/local/sbin/` so it can resume after reboots.
+
+If you prefer git, `git clone https://github.com/alduccino/servers_upgrade.git` works too.
 
 The upgrade runs in the background as a systemd unit, so you can safely disconnect from SSH. Follow progress with:
 
@@ -41,7 +54,7 @@ The server will reboot by itself, possibly several times. When the log shows `UP
 
 - Debian, Ubuntu or Fedora with **systemd**
 - Root privileges (`sudo`)
-- `curl` installed
+- `curl` installed (`sudo apt install curl` on Debian/Ubuntu, `sudo dnf install curl` on Fedora)
 - Working internet access to the distribution mirrors
 - About **5 GB free** on `/` and 200 MB free on `/boot` (if it is a separate mount)
 - Console access (physical, IPMI, or hypervisor) as a safety net
